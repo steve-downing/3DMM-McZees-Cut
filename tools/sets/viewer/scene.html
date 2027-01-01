@@ -264,7 +264,7 @@ async function loadScene(dir = '', t0 = 0, trans = 'cut') {
     const parts = [];
     for (let p = 0; p < a.parts; p++) {
       const node = new THREE.Group(); node.matrixAutoUpdate = false; group.add(node);
-      parts.push({ node, meshes: {}, shown: null });
+      parts.push({ node, meshes: {}, shown: null, shade: a.name !== 'Tent' });   // (3DMM casts no shadows: a tent's would leave everyone in it in the dark)
     }
     return { group, parts };
   });
@@ -339,7 +339,7 @@ function partMesh(part, m, mat) {
   let mesh = part.meshes[m];
   if (!mesh) {
     mesh = new THREE.Mesh(S.models[m].geometry, mat);
-    mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
+    mesh.castShadow = part.shade; mesh.receiveShadow = true; mesh.visible = false;
     part.node.add(mesh); part.meshes[m] = mesh;
   }
   return mesh;

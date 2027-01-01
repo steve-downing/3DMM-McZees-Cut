@@ -581,15 +581,15 @@ def build_restaurant(b):
     for s, c, far in ((1, -139, -96.5), (-1, -180, -224)):                                 # the raked parapets, each with its arch
         up = [(c, 44), (c, 73 if s > 0 else 65), (far, 61 if s > 0 else 62), (far, 44)]; t = np.linspace(0, np.pi, 25); cut = Polygon([(c + s * 2 + (33 if s > 0 else 29) * np.cos(q), 32 + (31 if s > 0 else 30) * np.sin(q)) for q in t] + [(c - 35, 20), (c + 35, 20)]); w.poly(Polygon(up).difference(cut), p, 1.5, STUCCO)
         bx(b, min(c, far), max(c, far), 61, 62, 60, 62, p) if False else tube(b, [(c, up[1][1], 59.5), (far, up[2][1], 59.5)], 1, p, 6)
-    for x0, x1, y1 in ((-139.5, -134, 75), (-185, -178.5, 65)): bx(b, x0, x1, W_, y1, 46.4, 62, bt, TILES, .2)
+    for x0, x1, y1 in ((-139.5, -134, 75), (-185, -178.5, 65)): bx(b, x0, x1, W_, y1, 48.2, 62, bt, TILES, .2)                 # flush with the pink, as in 1995: movies hang signs here
     bx(b, -178.5, -139.5, 25, 70, 48, 62, p, STUCCO, .2); bx(b, -178.5, -172.5, W_, 25, 48, 62, p, STUCCO); bx(b, -149, -139.5, W_, 25, 48, 62, p, STUCCO)
     bx(b, -158, -144, 70, 150, 47.8, 64, PAL['tan'], STUCCO); bx(b, -166, -158, 70, 150, 50, 64, PAL['stonedk'], STUCCO); bx(b, -144, -139.5, 70, 150, 50, 64, half('#f0d070', (196, 164, 92)), PLAIN)
     # the glass doors, a boot on each, with their big brass handles
-    bx(b, -173, -148.3, W_, 26.5, 44.5, 48, PAL['iron'], METAL, .3)
+    bx(b, -173, -148.3, W_, 26.5, 44.75, 48, PAL['iron'], METAL, .15)
     for s, x in ((1, -166.4), (-1, -155)):
-        bx(b, x - 4.6, x + 4.6, 2.5, 24, 44.1, 44.6, half('#687078', (78, 88, 100))); bx(b, x - 5.2, x + 5.2, .2, 2.5, 43.8, 44.6, PAL['iron']); k = x + s * 3.5
+        bx(b, x - 4.6, x + 4.6, 2.5, 24, 44.6, 45, half('#687078', (78, 88, 100))); bx(b, x - 5.2, x + 5.2, .2, 2.5, 44.5, 45, PAL['iron']); k = x + s * 3.5
         for j in range(2): y = 11; tube(b, [(k - 1.2, y, 43.8), (k - 1.8, y, 42.6), (k - 1.2, y + 1.6, 42.3), (k + 1.2, y + 1.6, 42.3), (k + 1.8, y, 42.6), (k + 1.2, y, 43.8)], .45, PAL['gold'], 6, METAL)
-        w.poly(Polygon([(x + s * u, y) for u, y in ((-1.1, 21.5), (1, 21.2), (.6, 18), (.9, 17), (2.3, 16.4), (2.6, 15.5), (.5, 15.5), (-.2, 16), (-.3, 15.4), (-1, 15.4), (-.9, 18))]), PAL['gold'], 16.1, METAL)
+        w.poly(Polygon([(x + s * u, y) for u, y in ((-1.1, 21.5), (1, 21.2), (.6, 18), (.9, 17), (2.3, 16.4), (2.6, 15.5), (.5, 15.5), (-.2, 16), (-.3, 15.4), (-1, 15.4), (-.9, 18))]), PAL['gold'], 15.45, METAL)
     for x0, x1 in ((-134, -97), (-223.5, -185)):                                          # planters with cactus
         bx(b, x0, x1, W_, 7, 52, 60, tt * .8, TILES, .2); bx(b, x0, x1, 6.6, 7.5, 51.6, 60, tt, PLAIN, .15)
         for x in np.arange(x0 + 4, x1 - 2, 6.5):
