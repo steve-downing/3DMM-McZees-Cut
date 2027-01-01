@@ -555,8 +555,12 @@ cv.addEventListener('wheel', e => { e.preventDefault(); leaveMovieCam();
 // on the monitor. Every move is a blink: a moment of black, never a glide.
 const FOLLOW_MIN = 1500, BLINK = 110, LOOP_BLINK = 300;
 const vrBtn = $('vr');
-if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { vrBtn.hidden = !ok; }).catch(() => {});
-let xrSession = null;
+// Only once the movie has loaded: entering before that has nowhere to put you.
+// (The headset may be switched on, or SteamVR started, after the page opens: look again then)
+function checkVR() { if (navigator.xr && !xrSession) navigator.xr.isSessionSupported('immersive-vr').then(ok => { vrBtn.hidden = !ok || !movieReady; }).catch(() => {}); }
+if (navigator.xr) { navigator.xr.addEventListener('devicechange', checkVR); addEventListener('focus', checkVR); }
+let xrSession = null, movieReady = false;
+
 const VR = { follow: false, monitor: true, atCam: -1, blink: null, aim: null, hands: {}, pressed: {}, lastFrame: -1, monitorFrame: -1, ticks: 0 };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -700,7 +704,10 @@ vrBtn.addEventListener('click', async () => {
       arcLine.visible = marker.visible = sign.visible = fadeMesh.visible = false; VR.blink = null;
       vrBtn.textContent = 'Enter VR'; resize(); setFollow(followMovie); invalidate();
     });
-  } catch (err) { console.error(err); xrSession = null; }
+  } catch (err) {
+    console.error(err); if (xrSession) xrSession.end().catch(() => {}); xrSession = null;
+    vrBtn.textContent = 'VR didn\u2019t start. Try again'; vrBtn.title = String(err && err.message || err);
+  }
 });
 
 function press(hand, src, k) {   // a button's press, once
@@ -913,7 +920,7 @@ async function loadMovie() {
   await text(mv ? 'movie.mp3.txt' : 'scene.mp3.txt').then(b64 => {
     audio.src = URL.createObjectURL(new Blob([b64bytes(b64)], { type: 'audio/mpeg' }));
   }).catch(() => {});
-  enterScene(0);
+  enterScene(0); movieReady = true; checkVR();
 }
 loadMovie()
 .then(() => {
