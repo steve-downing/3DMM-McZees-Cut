@@ -21,6 +21,12 @@ simply, and the cave cliffs, rope bridge and palms aren't there yet.
 `valley/terrain.py` measures its ground and `valley/pictures.py` cuts out its
 painted parts; both write to `valley/data/`, which is committed.
 
+The jungle hut's inside (`AD-Hut Background`, background 4, `hut/toon.py`)
+is one square room turned 27 degrees in the world: it's measured and built in
+its own frame, and `hut/layout.py` turns it into place. `hut/pictures.py`
+cuts out its painted parts (portrait, masks, board, map, zebra skin) and
+draws its plaster and brick floor.
+
 - `STYLE.md` covers how the rebuilt sets should look, plus the review
   checklist to run before showing a new version. Read it before starting
   a set.

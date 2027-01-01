@@ -1,0 +1,84 @@
+{
+  "where": "in the rebuilt jungle hut",
+  "sky": true,
+  "vr": {
+    "pos": [
+      17.94,
+      0.0,
+      -40.44
+    ],
+    "yaw": -0.47
+  },
+  "lights": {
+    "hemi": [
+      "#d8d4e4",
+      "#6a5448",
+      0.95
+    ],
+    "sun": {
+      "pos": [
+        139.6,
+        62.0,
+        -350.4
+      ],
+      "target": [
+        165.0,
+        0.0,
+        -415.0
+      ],
+      "color": "#fff0d8",
+      "intensity": 1.7,
+      "extent": 62,
+      "far": 200
+    },
+    "lamps": [
+      {
+        "pos": [
+          193.7,
+          17.0,
+          -398.2
+        ],
+        "color": "#ffd8a8",
+        "intensity": 130,
+        "distance": 60
+      },
+      {
+        "pos": [
+          165.7,
+          20.0,
+          -440.1
+        ],
+        "color": "#ffe0b8",
+        "intensity": 100,
+        "distance": 60
+      },
+      {
+        "pos": [
+          147.2,
+          20.0,
+          -401.4
+        ],
+        "color": "#e8d0b8",
+        "intensity": 60,
+        "distance": 70
+      }
+    ]
+  },
+  "floor": [
+    133.6,
+    -442.1,
+    191.6,
+    -384.1
+  ],
+  "actor": {
+    "x": 178.5,
+    "z": -401.7,
+    "yaw": 0.0
+  },
+  "explorer": {
+    "name": "the hut",
+    "title": "Jungle hut, in 3D",
+    "tag": "3D Movie Maker · AD-Hut background",
+    "blurb": "Rebuilt from measurements off the 14 camera angles and their depth buffers: the bamboo furniture, the drum table on its zebra skin, the bookcase, the desk and its painted board, the shelf of pots, the horns, the masks and the ladder to the loft. The portrait, masks, map, board and zebra skin keep their 1995 pictures. Actors are 3DMM's own, untouched."
+  }
+}
