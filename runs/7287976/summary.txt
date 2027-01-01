@@ -1,0 +1,4 @@
+commit=7287976344f7b9403fca45a0fca24d1f332539df
+branch=main
+compile=success
+run=https://github.com/steve-downing/3DMM-McZees-Cut/actions/runs/53195010423
