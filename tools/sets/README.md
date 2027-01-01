@@ -6,9 +6,12 @@ comes with a depth buffer and the camera's position. These tools turn that
 into real 3D sets you can walk around in: first to measure the set from the
 pictures, then to rebuild it as a clean, low-poly "cartoon" model for VR.
 
-Done so far: the airplane cabin (`AD-Airplane Background`, background 10),
+[SETS.md](SETS.md) tracks which sets are done for now, which need more work
+and which haven't been started.
+
+Rebuilt so far: the airplane cabin (`AD-Airplane Background`, background 10),
 the mansion dining room (`HH-Dining Background`, background 8,
-`dining/toon.py`, built in 3DMM's own world units) and the mad scientist's
+`dining/toon.py`, built in 3DMM's own world units), the mad scientist's
 lab (`HH-Lab Background`, background 9, `lab/toon.py`, which borrows the
 dining room's helpers and palette; `lab/textures.py` draws its plaster and
 rock), and the jungle valley (`AD-Landscape Background`, background 3,
