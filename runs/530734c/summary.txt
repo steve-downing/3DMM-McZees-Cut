@@ -1,0 +1,4 @@
+commit=530734c9b117f04bee9d2b9094429e7f1c2a8d14
+branch=city-street-set
+compile=success
+run=https://github.com/steve-downing/3DMM-McZees-Cut/actions/runs/53176462191
