@@ -138,7 +138,7 @@ let CAMS = [], NEAR = {};
 
 const $ = id => document.getElementById(id);
 const loadingEl = $('loading');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });   // (the headset's GPU, on a PC with two)
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -560,6 +560,29 @@ const vrBtn = $('vr');
 function checkVR() { if (navigator.xr && !xrSession) navigator.xr.isSessionSupported('immersive-vr').then(ok => { vrBtn.hidden = !ok || !movieReady; }).catch(() => {}); }
 if (navigator.xr) { navigator.xr.addEventListener('devicechange', checkVR); addEventListener('focus', checkVR); }
 let xrSession = null, movieReady = false;
+// Newer desktop Chromes offer WebXR Layers, and three.js r160 takes that as leave to draw with
+// them in a session that never asked for them: VR starts and drops straight out. Hide them, so
+// it draws the classic way (an XRWebGLLayer), which every browser still has.
+if (window.XRRenderState && 'layers' in XRRenderState.prototype) {
+  try { Object.defineProperty(XRRenderState.prototype, 'layers', { configurable: true, get: () => undefined }); } catch (err) { console.error(err); }
+}
+// What VR did, step by step; shown on the page if it fails or ends within a few seconds
+const vrLog = []; let vrT0 = 0;
+const vrNote = m => { if (vrLog.length < 24) vrLog.push(((performance.now() - vrT0) / 1000).toFixed(1) + 's  ' + m); };
+const vrErr = (where, err) => { console.error(err); vrNote(where + ': ' + (err && err.name || 'Error') + ': ' + (err && err.message || err)); };
+function vrReport(head) {
+  let box = $('vr-report');
+  if (!box) {
+    box = document.createElement('pre'); box.id = 'vr-report'; box.title = 'Click to close';
+    box.style.cssText = 'position:fixed;left:16px;top:16px;right:16px;max-width:760px;max-height:60vh;overflow:auto;z-index:99;margin:0;padding:14px 16px;background:#15131c;color:#f4ead2;border:1px solid #8a7bb0;border-radius:8px;font:14px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;user-select:text;cursor:pointer';
+    box.addEventListener('click', () => { if (!String(getSelection())) box.remove(); });
+    document.body.append(box);
+  }
+  const br = (navigator.userAgent.match(/(Edg|Firefox|Chrome)\/[\d.]+/g) || []).join(' ');
+  box.textContent = [head, ...vrLog, br].join('\n');
+}
+renderer.domElement.addEventListener('webglcontextlost', () => { vrNote('graphics context lost'); if (vrT0) vrReport('VR stopped: the graphics were reset.'); });
+renderer.domElement.addEventListener('webglcontextrestored', () => vrNote('graphics context restored'));
 
 const VR = { follow: false, monitor: true, atCam: -1, blink: null, aim: null, hands: {}, pressed: {}, lastFrame: -1, monitorFrame: -1, ticks: 0 };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -686,11 +709,36 @@ function setupHands() {
 setupHands();
 
 vrBtn.addEventListener('click', async () => {
-  if (xrSession) { xrSession.end(); return; }
+  if (xrSession) { VR.leaving = true; xrSession.end(); return; }
+  vrLog.length = 0; vrT0 = performance.now(); VR.n = 0; VR.errs = 0;
+  if ($('vr-report')) $('vr-report').remove();
+  let step = 'starting the session', session = null, entered = false;
   try {
-    xrSession = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
-    renderer.xr.setReferenceSpaceType('local-floor');
-    await renderer.xr.setSession(xrSession);
+    session = xrSession = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    vrNote('session started; features: ' + (session.enabledFeatures ? [...session.enabledFeatures].join(', ') : 'not listed'));
+    session.addEventListener('visibilitychange', () => vrNote('headset view: ' + session.visibilityState));
+    session.addEventListener('end', () => {
+      vrNote('session ended after ' + (VR.n || 0) + ' frames');
+      const early = entered && performance.now() - vrT0 < 8000 && !VR.leaving;
+      VR.leaving = false; xrSession = null; vrBtn.textContent = 'Enter VR';
+      if (entered) {
+        world.scale.setScalar(1); scaleLights(10); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
+        arcLine.visible = marker.visible = sign.visible = fadeMesh.visible = false; VR.blink = null;
+        resize(); setFollow(followMovie); invalidate();
+      }
+      if (early) vrReport('VR ended almost at once. Reload the page before you try again.');
+    });
+    // (a headset without a floor level still works, from where you sit)
+    step = 'finding the floor';
+    const space = await session.requestReferenceSpace('local-floor').then(() => 'local-floor', err => { vrErr(step, err); return 'local'; });
+    renderer.xr.setReferenceSpaceType(space);
+    step = 'connecting the picture';
+    if (session.renderState.layers !== undefined) Object.defineProperty(session.renderState, 'layers', { configurable: true, value: undefined });
+    vrNote('floor: ' + space + '; layers hidden: ' + (session.renderState.layers === undefined));
+    await renderer.xr.setSession(session);
+    vrNote('picture connected');
+    step = 'placing you in the set';
+    entered = true;
     world.scale.setScalar(0.1); scaleLights(0.1);
     camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
     if (SET.vr) placeHead(SET.vr.pos[0], SET.vr.pos[2], SET.vr.yaw || 0);
@@ -699,14 +747,11 @@ vrBtn.addEventListener('click', async () => {
     vrBtn.textContent = 'Exit VR';
     if (!playing) setPlaying(true);
     helpSign();
-    xrSession.addEventListener('end', () => {
-      xrSession = null; world.scale.setScalar(1); scaleLights(10); rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
-      arcLine.visible = marker.visible = sign.visible = fadeMesh.visible = false; VR.blink = null;
-      vrBtn.textContent = 'Enter VR'; resize(); setFollow(followMovie); invalidate();
-    });
   } catch (err) {
-    console.error(err); if (xrSession) xrSession.end().catch(() => {}); xrSession = null;
-    vrBtn.textContent = 'VR didn\u2019t start. Try again'; vrBtn.title = String(err && err.message || err);
+    vrErr(step, err);
+    if (session) await session.end().catch(() => {});
+    xrSession = null; vrBtn.textContent = 'Enter VR';
+    vrReport('VR didn\u2019t start. Reload the page before you try again.');
   }
 });
 
@@ -837,7 +882,7 @@ function vrFrame(dt) {
 
 // ---- the loop -------------------------------------------------------------------------
 let last = performance.now(), lastScrub = -1, lastTime = '';
-renderer.setAnimationLoop(t => { try { frame(t); } catch (err) { console.error(err); } });
+renderer.setAnimationLoop(t => { try { frame(t); } catch (err) { if (xrSession && (VR.errs = (VR.errs || 0) + 1) < 4) vrErr('drawing', err); else if (!xrSession) console.error(err); } });
 function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   if (S) {
