@@ -21,6 +21,13 @@ simply, and the cave cliffs, rope bridge and palms aren't there yet.
 `valley/terrain.py` measures its ground and `valley/pictures.py` cuts out its
 painted parts; both write to `valley/data/`, which is committed.
 
+The city street (`MY-Street Background`, background 0, `street/toon.py`) is the
+arch, the shops, the alley and the plaza from 32 cameras. `street/pictures.py`
+cuts its signs and posters out of the pictures into `street/data/`. It uses the
+outdoor surface patterns (brick, cobbles, paving, tiles; `OUT` in
+`lib/toonkit.py`) and the `"day"` sky. `viewer/shoot.js` and `compare.py` light
+an outdoor set (one with `fog` in its `viewer.json`) as the player does.
+
 - `STYLE.md` covers how the rebuilt sets should look, plus the review
   checklist to run before showing a new version. Read it before starting
   a set.

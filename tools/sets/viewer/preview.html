@@ -3,26 +3,35 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { addSurfaceTexture, makeSkyMaterial, makeSky } from './surface.js';
+import { addSurfaceTexture, makeSkyMaterial, makeSky, makeNightSky, makeDuskSky, makeDaySky } from './surface.js';
 const W=544,H=306;
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.setSize(W,H); renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=+(new URLSearchParams(location.search).get("e")||1.05);
 document.body.appendChild(renderer.domElement);
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0xbfe3ff); scene.add(makeSky(THREE));
-const cam=new THREE.PerspectiveCamera(50,W/H,0.1,500);
-scene.add(new THREE.HemisphereLight(0xfff6e8, 0xc9b8a8, 1.9));
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0xbfe3ff); 
+// the set's own viewer.json, when it has one: its sky, haze, lights and clipping, as in the player
+let CFG={}; try { CFG=await (await fetch('viewer.json')).json(); } catch(e) {}
+const KEY=CFG.lights&&CFG.lights.sun&&CFG.fog ? CFG.lights : null, NEAR=CFG.near||{};   // (indoor sets keep the harness's lights)
+scene.add(!KEY?makeSky(THREE):CFG.sky==='night'?makeNightSky(THREE):CFG.sky==='dusk'?makeDuskSky(THREE):CFG.sky==='day'?makeDaySky(THREE):makeSky(THREE));
+if(KEY) scene.fog=new THREE.Fog(CFG.fog.color,CFG.fog.near,CFG.fog.far);
+const cam=new THREE.PerspectiveCamera(50,W/H,KEY?(NEAR.movie||0.1):0.1,KEY?3000:500);
+scene.add(KEY?new THREE.HemisphereLight(...KEY.hemi):new THREE.HemisphereLight(0xfff6e8, 0xc9b8a8, 1.9));
 const sun=new THREE.DirectionalLight(0xfff0d6, 1.3); sun.position.set(-14,40,18); sun.target.position.set(0,0,5);
 sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=-30; sc.right=30; sc.top=30; sc.bottom=-30; sc.near=1; sc.far=90; sun.shadow.bias=-0.0005; sun.shadow.radius=4;
+if(KEY){ const L=KEY.sun; sun.color.set(L.color); sun.intensity=L.intensity; sun.position.set(...L.pos); sun.target.position.set(...L.target); const x=L.extent||45; Object.assign(sc,{left:-x,right:x,top:x,bottom:-x,near:1,far:L.far||160}); }
 scene.add(sun); scene.add(sun.target);
-const fill=new THREE.PointLight(0xfff2dd, 120, 60, 1.6); fill.position.set(0,22,5); scene.add(fill);
+if(KEY) for(const l of KEY.lamps||[]){ const p=new THREE.PointLight(l.color,l.intensity,l.distance,1.6); p.position.set(...l.pos); scene.add(p); }
+const fill=new THREE.PointLight(0xfff2dd, 120, 60, 1.6); fill.position.set(0,22,5); if(!KEY) scene.add(fill);
 const cams=await (await fetch('cams.json')).json();
 const g=await new GLTFLoader().loadAsync('model.glb');
-g.scene.traverse(o=>{ if(!o.isMesh) return;
+g.scene.traverse(o=>{ if(!o.isMesh) return; if(!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
   const glow=o.name.includes('glow')||(o.parent&&o.parent.name.includes('glow'));
   const sky=o.name.includes('sky')||(o.parent&&o.parent.name.includes('sky'));
-  o.material = sky ? makeSkyMaterial(THREE) : glow ? new THREE.MeshBasicMaterial({vertexColors:true, side:THREE.DoubleSide})
+  const nm=o.name+(o.parent?o.parent.name:'');
+  o.material = /picture|textured/.test(nm)&&o.material.map ? new THREE.MeshStandardMaterial({map:o.material.map, roughness:0.9, metalness:0, side:THREE.DoubleSide})
+    : /glass/.test(nm) ? new THREE.MeshStandardMaterial({vertexColors:true, transparent:true, opacity:0.3, roughness:0.08, depthWrite:false, side:THREE.DoubleSide}) : sky ? makeSkyMaterial(THREE) : glow ? new THREE.MeshBasicMaterial({vertexColors:true, side:THREE.DoubleSide})
                     : addSurfaceTexture(new THREE.MeshStandardMaterial({vertexColors:true, flatShading:false, roughness:0.85, metalness:0, side:THREE.DoubleSide}));
   o.castShadow=!glow && !o.name.startsWith('cabin'); o.receiveShadow=true; });
 scene.add(g.scene);
@@ -33,7 +42,7 @@ try { const ga=await new GLTFLoader().loadAsync('actors.glb');
 window.setView=(k)=>{ const v=cams[k]; const r=v.rot;
   const m=new THREE.Matrix4().makeBasis(new THREE.Vector3(...r[0]),new THREE.Vector3(...r[1]),new THREE.Vector3(...r[2]));
   m.setPosition(new THREE.Vector3(...v.pos)); cam.matrixAutoUpdate=false; cam.matrix.copy(m); cam.updateMatrixWorld(true);
-  cam.fov=v.fov; cam.updateProjectionMatrix(); renderer.render(scene,cam); };
+  cam.fov=v.fov; if(KEY) cam.near=NEAR[k]||NEAR.movie||0.1; cam.updateProjectionMatrix(); renderer.render(scene,cam); };
 window.setFree=(px,py,pz,tx,ty,tz,fov)=>{ cam.matrixAutoUpdate=true; cam.position.set(px,py,pz); cam.fov=fov; cam.updateProjectionMatrix(); cam.lookAt(tx,ty,tz); cam.updateMatrixWorld(true); renderer.render(scene,cam); };
 window.ready=true;
 </script></body></html>

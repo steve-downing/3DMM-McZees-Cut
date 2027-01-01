@@ -130,7 +130,7 @@ body.idle .hud { opacity: 0; pointer-events: none; }
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { addSurfaceTexture, makeSkyMaterial, makeSky, makeNightSky, makeNightSkyMaterial, makeDuskSky, makePictureDome } from './surface.js';
+import { addSurfaceTexture, makeSkyMaterial, makeSky, makeNightSky, makeNightSkyMaterial, makeDuskSky, makeDaySky, makePictureDome } from './surface.js';
 
 // the set's camera views (index = 3DMM's camera number: vertical fov, position, rotation rows)
 // come with the scene; the set's own settings (set.json, see build_scene_site.py) with the page
@@ -209,7 +209,7 @@ async function loadSet(cfg, meta) {
     backdrop: new THREE.Color(cfg.model ? 0x12111a : 0x09080d),
     fog: cfg.fog ? new THREE.Fog(cfg.fog.color, cfg.fog.near, cfg.fog.far) : null };
   addLights(cfg, meta, stage);
-  if (cfg.sky) stage.add(cfg.sky === 'night' ? makeNightSky(THREE) : cfg.sky === 'dusk' ? makeDuskSky(THREE) : makeSky(THREE));
+  if (cfg.sky) stage.add(cfg.sky === 'night' ? makeNightSky(THREE) : cfg.sky === 'dusk' ? makeDuskSky(THREE) : cfg.sky === 'day' ? makeDaySky(THREE) : makeSky(THREE));
   if (!cfg.model) return set;
   const g = await loader.parseAsync(b64bytes(await text(cfg.model)).buffer, '');
   g.scene.traverse(o => {

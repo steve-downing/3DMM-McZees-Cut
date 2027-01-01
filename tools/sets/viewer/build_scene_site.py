@@ -14,7 +14,7 @@ A set's viewer.json (all optional):
   near    {camera number: near clip}, for cameras that sit just outside a wall; "movie" and
           "walk" for every other camera and for walking around (far-reaching sets need more)
   vr      {"pos": [x, y, z] meters, "yaw": radians}: where VR starts
-  sky     true (or "night", "dusk"): show the sky outside (windows)
+  sky     true (or "night", "dusk", "day"): show the sky outside (windows)
   fog     {"color", "near", "far"}: haze, for sets with a horizon
   shadows false: no cast shadows (a set lit from everywhere, like the cabin)
   floor   [x0, z0, x1, z1]: where you may teleport to in VR (3DMM units)
@@ -26,7 +26,7 @@ import sys, os, shutil, base64, json, html
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # background number -> rebuilt set (a folder next to this one)
-SETS = {10: 'airplane', 8: 'dining', 9: 'lab', 3: 'valley'}
+SETS = {10: 'airplane', 8: 'dining', 9: 'lab', 3: 'valley', 0: 'street'}
 BLACK = 11
 
 

@@ -21,6 +21,7 @@ done for now.
 |---|---|---|---|---|
 | 3 | Jungle valley | `AD-Landscape` | `valley/` | The village and clearing are close. The cantina (its chairs are missing) and the ruins are simplified. The cave cliffs, rope bridge and palms aren't built. |
 | 9 | Mad scientist's lab | `HH-Lab` | `lab/` | First version, built from all 8 cameras. It needs a round of notes. |
+| 0 | City street, alley and park | `MY-Street` | `street/` | First version, built from all 32 cameras. The alley and the restaurant are closest. Simplified: the shop windows' contents, the upper floors, the carvings and the skyline's towers. It needs a round of notes. |
 
 ## Not started
 
@@ -28,7 +29,6 @@ Scenes in these sets play on an empty stage for now.
 
 | # | Set | Name in the game files | Cameras |
 |---|---|---|---|
-| 0 | City street, alley and park | `MY-Street` | 32 |
 | 1 | Shopping mall | `MY-Mall` | 17 |
 | 2 | Diner with the cow-print booths | `MY-Rest` | 14 |
 | 4 | Jungle hut, inside | `AD-Hut` | 14 |
