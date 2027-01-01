@@ -12,6 +12,9 @@ CARTOON = 0.10   # how far colors lean toward the cartoon palette (0 = original,
 PLAIN, FABRIC, CARPET, WOOD, METAL, HAMMERED, STONE, DAMASK = range(8)
 TURNED = 0.5    # add to a kind to turn its pattern a quarter turn (vertical wood grain, horizontal stripes)
 GROUND, THATCH = PLAIN + TURNED, CARPET + TURNED   # two patterns of their own: open country, straw
+# a second family of patterns, for outdoors (the street): a kind plus OUT
+OUT = 0.75
+BRICK, COBBLE, HEXPAVE, TILES, FLUTED, STUCCO, PLANKS, TOWER = (k + OUT for k in range(8))
 
 def toon(rgb):
     """brighter, more saturated version of an original color"""
@@ -69,9 +72,9 @@ class Builder:
             V = T.reshape(-1, 3); F = np.arange(len(V)).reshape(-1, 3)
             N = smooth_normals(T)
             # alpha carries the surface kind for the viewer's shader (32 * kind + 16; + 8 instead
-            # of + 16 when the pattern is turned): 0 plain, 1 fabric, 2 carpet, 3 wood, 4 metal, ...
-            Ki = np.floor(Kd); turned = (Kd - Ki) > 0.25
-            vc = np.repeat(np.c_[np.round(C * 255), 32 * Ki + np.where(turned, 8, 16)].astype(np.uint8), 3, axis=0)
+            # of + 16 when the pattern is turned, + 24 for the outdoor family): 0 plain, 1 fabric, 2 carpet, 3 wood, 4 metal, ...
+            Ki = np.floor(Kd); turned = ((Kd - Ki) > 0.25) & ((Kd - Ki) < 0.6); out_ = (Kd - Ki) >= 0.6
+            vc = np.repeat(np.c_[np.round(C * 255), 32 * Ki + np.where(turned, 8, np.where(out_, 24, 16))].astype(np.uint8), 3, axis=0)
             m = trimesh.Trimesh(V, F, vertex_normals=N, process=False); m.visual = trimesh.visual.ColorVisuals(m, vertex_colors=vc)
             out[k] = m
         return out

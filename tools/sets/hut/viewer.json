@@ -1,6 +1,6 @@
 {
   "where": "in the rebuilt jungle hut",
-  "sky": true,
+  "sky": "day",
   "vr": {
     "pos": [
       17.94,

@@ -10,6 +10,7 @@ const types = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'applic
 const srv = http.createServer((q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]);
   const p = u === '/model.glb' ? path.resolve(model) : u === '/cams.json' ? path.resolve(cams)
+    : u === '/viewer.json' ? path.join(path.dirname(path.resolve(model)), '..', 'viewer.json')   // the set's lights and sky
     : u === '/actors.glb' ? (actors ? path.resolve(actors) : '/nonexistent') : path.join(root, u);
   fs.readFile(p, (e, d) => {
     if (e) { r.writeHead(404); r.end(); return; }

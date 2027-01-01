@@ -3,6 +3,8 @@
 // quarter turn on the face): 0 plain, 1 fabric, 2 carpet, 3 wood, 4 metal,
 // 5 hammered metal, 6 flagstone, 7 striped damask wallpaper (turned: plain
 // horizontal stripes, for below a dado). Turned plain is open ground, turned carpet is thatch.
+// + 24 is the outdoor family: 0 brick, 1 cobbles, 2 hexagonal paving, 3 glazed tiles,
+// 4 fluted metal, 5 stucco, 6 upright planks, 7 a distant tower's windows.
 // Patterns are triplanar in object space (every seat copy matches) and fade
 // out where they'd be smaller than a pixel.
 export function addSurfaceTexture(material) {
@@ -21,8 +23,38 @@ float sh_noise(vec2 p) {
 float sh_fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { v += a * sh_noise(p); p *= 2.03; a *= 0.5; } return v; }
 float sh_aa(vec2 p, float freq) { return clamp(1.0 - length(fwidth(p)) * freq * 0.35, 0.0, 1.0); }
 // across = coordinate that changes across the grain/weave, along = along it
-float sh_turn = 0.0;
+float sh_turn = 0.0, sh_out = 0.0;
+// outdoor patterns; p.y is up on walls
+float sh_row(vec2 p, vec2 size, float gap, float vary, float soft) {   // running bond: bricks, cobbles, tiles
+  vec2 q = p / size; float row = floor(q.y); q.x += 0.5 * mod(row, 2.0) + soft * (sh_hash(vec2(row, 3.0)) - 0.5);
+  vec2 f = fract(q); vec2 e = min(f, 1.0 - f) * size; float d = min(e.x, e.y);
+  float aa = sh_aa(p, 2.2 / size.y);
+  float joint = (1.0 - smoothstep(gap * 0.5, gap * 1.3, d)) * aa;
+  return (1.0 + vary * (sh_hash(vec2(floor(q.x), row)) - 0.5) * clamp(aa * 1.5, 0.0, 1.0)) * (1.0 - 0.5 * joint) * (1.0 - 0.16 * (1.0 - smoothstep(gap, gap * 3.0, d)) * aa);
+}
+float sh_outdoor(vec2 p, float kind) {
+  float mott = 1.0 + 0.3 * (sh_fbm(p * 0.35) - 0.5) + 0.22 * (sh_noise(p * 6.0) - 0.5) * sh_aa(p, 6.0);
+  if (kind < 0.5) return sh_row(p, vec2(2.6, 1.0), 0.1, 0.5, 0.0) * mott;
+  if (kind < 1.5) return sh_row(p.yx + 0.12 * vec2(sh_noise(p * 1.3), sh_noise(p * 1.3 + 9.0)), vec2(2.9, 1.6), 0.16, 0.55, 0.6) * (1.0 + 0.5 * (sh_fbm(p * 0.12) - 0.5)) * mott;
+  if (kind < 2.5) {                                        // hexagons, each its own shade
+    vec2 h = p / 2.7, s = vec2(1.0, 1.7320508);
+    vec2 a = mod(h, s) - s * 0.5, b = mod(h - s * 0.5, s) - s * 0.5;
+    vec2 g = dot(a, a) < dot(b, b) ? a : b; vec2 id = h - g; g = abs(g);
+    float d = 0.5 - max(g.x, dot(g, vec2(0.5, 0.8660254))), aa = sh_aa(p, 1.3);
+    return (1.0 + 0.3 * (sh_hash(floor(id * 2.0 + 0.5)) - 0.5) * aa) * (1.0 - 0.42 * (1.0 - smoothstep(0.015, 0.06, d)) * aa) * mott;
+  }
+  if (kind < 3.5) return sh_row(p, vec2(4.6, 2.5), 0.13, 0.3, 0.0) * (1.0 + 0.2 * (sh_fbm(p * 0.5) - 0.5));
+  if (kind < 4.5) return 1.0 + 0.42 * sin(p.x * 3.6) * sh_aa(p, 3.6);
+  if (kind < 5.5) return 1.0 + 0.55 * (sh_fbm(p * 0.22) - 0.5) + 0.42 * (sh_fbm(p * 1.1) - 0.5) * sh_aa(p, 1.5) + 0.2 * (sh_noise(p * 5.0) - 0.5) * sh_aa(p, 5.0);
+  if (kind < 6.5) {
+    float u = p.x / 1.9, f = fract(u), e = min(f, 1.0 - f) * 1.9;
+    return (1.0 + 0.35 * (sh_hash(vec2(floor(u), 1.0)) - 0.5)) * (1.0 - 0.55 * (1.0 - smoothstep(0.04, 0.14, e)) * sh_aa(p, 4.0)) * (1.0 + 0.4 * (sh_noise(vec2(p.x * 5.0, p.y * 0.3)) - 0.5) * sh_aa(p, 5.0));
+  }
+  vec2 t = fract(p / vec2(2.4, 3.1));                      // a tower far off: rows of windows
+  return 1.0 - 0.22 * step(0.3, t.x) * step(0.35, t.y) * sh_aa(p, 0.8) + 0.16 * (sh_fbm(p * 0.05) - 0.5);
+}
 float sh_surf(vec2 p, float across, float along, float kind) {
+  if (sh_out > 0.5) return sh_outdoor(p, kind);
   if (sh_turn > 0.5) { p = p.yx; float a_ = across; across = along; along = a_; }
   if (kind < 0.5 && sh_turn > 0.5)     // open ground: patches at every size, from a stride to a hillside
     return 1.0 + 0.55 * (sh_fbm(p * 0.045) - 0.5) + 0.6 * (sh_fbm(p * 0.23 + 5.0) - 0.5) + 0.4 * (sh_fbm(p * vec2(1.1, 1.6)) - 0.5) * sh_aa(p, 1.5)
@@ -112,7 +144,7 @@ float sh_surf(vec2 p, float across, float along, float kind) {
 #ifdef USE_COLOR_ALPHA
   float a8 = vColor.a * 255.0;
   float kind = floor(a8 / 32.0 + 0.01);
-  sh_turn = step(mod(a8 + 0.5, 32.0), 12.0);
+  sh_turn = step(mod(a8 + 0.5, 32.0), 12.0); sh_out = step(20.0, mod(a8 + 0.5, 32.0));
 #else
   float kind = 0.0;
 #endif
@@ -128,7 +160,7 @@ float sh_surf(vec2 p, float across, float along, float kind) {
   diffuseColor.a = 1.0;
 }`);
   };
-  material.customProgramCacheKey = () => 'surface-texture-v12';
+  material.customProgramCacheKey = () => 'surface-texture-v13';
   return material;
 }
 
@@ -222,6 +254,24 @@ export function makeDuskSky(THREE) {
         float c = fbm(vec3(q * 1.3, 2.0) + 5.0) * 0.75 + fbm(vec3(q * vec2(4.0, 5.0), 7.0)) * 0.4;
         col = mix(col, vec3(0.50, 0.54, 0.68), smoothstep(0.5, 0.78, c) * 0.8);
         gl_FragColor = vec4(col, 1.0);
+      }`;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), m);
+  sky.renderOrder = -1; sky.frustumCulled = false;
+  sky.onBeforeRender = (r, s, cam) => { const e = cam.matrixWorld.elements; sky.matrixWorld.setPosition(e[12], e[13], e[14]); };
+  return sky;
+}
+
+// The street's afternoon: violet-blue, with long banks of white cloud that close up toward the horizon.
+export function makeDaySky(THREE) {
+  const m = makeNightSkyMaterial(THREE); m.side = THREE.BackSide; m.depthWrite = false;
+  const head = m.fragmentShader.slice(0, m.fragmentShader.indexOf('void main()'));
+  m.fragmentShader = head + `void main() {
+        vec3 d = normalize(vWorld - cameraPosition);
+        vec3 col = mix(vec3(0.60, 0.66, 0.91), vec3(0.40, 0.46, 0.80), smoothstep(0.0, 0.5, d.y));
+        vec2 q = d.xz / (0.22 + max(d.y, 0.0));
+        float c = fbm(vec3(q * vec2(1.3, 0.9), 2.0) + 5.0) * 0.75 + fbm(vec3(q * vec2(4.6, 3.2), 7.0)) * 0.4;
+        col = mix(col, vec3(0.93, 0.94, 0.99), smoothstep(0.42, 0.74, c) * 0.9);
+        gl_FragColor = vec4(mix(vec3(0.72, 0.77, 0.94), col, smoothstep(-0.02, 0.12, d.y)), 1.0);
       }`;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), m);
   sky.renderOrder = -1; sky.frustumCulled = false;
