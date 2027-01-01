@@ -1,0 +1,11 @@
+
+Name                     Length
+----                     ------
+City Tour.anaglyph.mp4 11758899
+City Tour.hsbs.mp4     45984373
+City Tour.mp4          10971406
+Jungle.anaglyph.mp4    25386304
+Jungle.hsbs.mp4        98787614
+Jungle.mp4             22979143
+
+hsbs: 1920,1080,1:1
