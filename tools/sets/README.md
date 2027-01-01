@@ -11,7 +11,12 @@ the mansion dining room (`HH-Dining Background`, background 8,
 `dining/toon.py`, built in 3DMM's own world units) and the mad scientist's
 lab (`HH-Lab Background`, background 9, `lab/toon.py`, which borrows the
 dining room's helpers and palette; `lab/textures.py` draws its plaster and
-rock).
+rock), and the jungle valley (`AD-Landscape Background`, background 3,
+`valley/toon.py`). The valley is 26 cameras over a whole countryside: the
+village and the clearing are rebuilt closely, the cantina and the ruins more
+simply, and the cave cliffs, rope bridge and palms aren't there yet.
+`valley/terrain.py` measures its ground and `valley/pictures.py` cuts out its
+painted parts; both write to `valley/data/`, which is committed.
 
 - `STYLE.md` covers how the rebuilt sets should look, plus the review
   checklist to run before showing a new version. Read it before starting
@@ -261,3 +266,20 @@ Following the director, each shot of 1.5 s or more moves you, in a quick
 blink, to the floor under its camera, turned its way but never tilted. A
 scene starting over blinks too.
 
+## Play a whole movie in 3D
+
+The same player plays every scene in order, with one soundtrack, scene marks
+on the timeline, and 3DMM's own transitions (fades, dissolves, cuts). `[` and
+`]` step between scenes. Scenes in the same set share it.
+
+```sh
+python viewer/export_movie.py "out/My Movie.poses.zip" "My Movie.3mm" movie --video "out/My Movie.mp4"
+python viewer/build_movie_site.py movie site          # site/index.html
+# check it against the 2-D render at chosen seconds (ours left, the video right)
+node viewer/compare_movie.js site "out/My Movie.mp4" compare.png 10,20,45
+# or from a set's own cameras or any spot, at one moment
+node viewer/compare_movie.js site "" look.png 45 20 2 '[140,9,60, 165,8,-20, 62]'
+```
+
+On the black background, whatever 3DMM shows behind the actors for that camera
+(black, white, its blue sky, its stars) is there in 3D too, all the way around.

@@ -46,7 +46,10 @@ body.idle .hud { opacity: 0; pointer-events: none; }
 #strip .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .label { font: 500 0.72rem/1 var(--display); text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
 #time { font: 500 0.85rem/1 var(--display); letter-spacing: 0.04em; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 7.5em; }
-#scrub { accent-color: var(--gold); flex: 1 1 200px; min-width: 120px; }
+#track { position: relative; flex: 1 1 200px; min-width: 120px; display: flex; }
+#scrub { accent-color: var(--gold); flex: 1; min-width: 0; margin: 0; }
+#ticks { position: absolute; left: 8px; right: 8px; top: 100%; height: 5px; pointer-events: none; }   /* where each scene starts */
+#ticks i { position: absolute; width: 2px; height: 5px; margin-left: -1px; background: var(--muted); }
 .btn { background: rgba(236, 232, 245, 0.08); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
   font: 700 1rem/1 var(--body); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .btn:active, .btn.on { background: var(--teal); }
@@ -70,7 +73,7 @@ body.idle .hud { opacity: 0; pointer-events: none; }
   #help { display: none; }
   #pad { display: grid; }
 }
-@media (max-width: 520px) { #title p { display: none; } }
+@media (max-width: 520px) { #title p, #strip .label { display: none; } #strip .row { gap: 8px; } #pad { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); } }
 </style>
 
 <div id="stage"></div>
@@ -102,7 +105,9 @@ body.idle .hud { opacity: 0; pointer-events: none; }
 <div id="strip" class="hud">
   <div class="row">
     <button type="button" class="btn play" id="play" aria-label="Play">▶</button>
-    <input id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the scene">
+    <button type="button" class="btn play step" id="prev" aria-label="Previous scene" title="Previous scene ([)" hidden>⏮</button>
+    <button type="button" class="btn play step" id="next" aria-label="Next scene" title="Next scene (])" hidden>⏭</button>
+    <div id="track"><input id="scrub" type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the movie"><div id="ticks" aria-hidden="true"></div></div>
     <span id="time">0:00.0 / 0:00.0</span>
   </div>
   <div class="row">
@@ -125,7 +130,7 @@ body.idle .hud { opacity: 0; pointer-events: none; }
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { addSurfaceTexture, makeSkyMaterial, makeSky, makeNightSky, makeNightSkyMaterial } from './surface.js';
+import { addSurfaceTexture, makeSkyMaterial, makeSky, makeNightSky, makeNightSkyMaterial, makeDuskSky, makePictureDome } from './surface.js';
 
 // the set's camera views (index = 3DMM's camera number: vertical fov, position, rotation rows)
 // come with the scene; the set's own settings (set.json, see build_scene_site.py) with the page
@@ -148,37 +153,40 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x12111a);
 // everything lives in 3DMM's units (about 10 cm); VR shrinks the world to meters
 const world = new THREE.Group(); scene.add(world);
-const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 3000);
 camera.rotation.order = 'YXZ';
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);   // VR moves the rig; on screen it stays put
 
 // lights come from the set (set.json) or, on an empty stage, from 3DMM's own lights for it
-let sun = null;
-function addLights(cfg, meta) {
+// Each set (or a scene's own empty stage) has its own group, shown while a scene plays in it.
+const SUNS = [];
+function addLights(cfg, meta, stage) {
+  let sun = null;
   const L = cfg.lights;
   if (L) {
-    world.add(new THREE.HemisphereLight(L.hemi[0], L.hemi[1], L.hemi[2]));
+    stage.add(new THREE.HemisphereLight(L.hemi[0], L.hemi[1], L.hemi[2]));
     if (L.sun) {
       sun = new THREE.DirectionalLight(L.sun.color, L.sun.intensity);
       sun.position.set(...L.sun.pos); sun.target.position.set(...L.sun.target);
     }
-    for (const l of L.lamps || []) { const p = new THREE.PointLight(l.color, l.intensity, l.distance, 1.6); p.position.set(...l.pos); world.add(p); }
+    for (const l of L.lamps || []) { const p = new THREE.PointLight(l.color, l.intensity, l.distance, 1.6); p.position.set(...l.pos); stage.add(p); }
   } else {
     // 3DMM lights actors with the set's directional lights plus some ambient
-    world.add(new THREE.HemisphereLight(0xe8e4ff, 0x2a2638, 1.5));
+    stage.add(new THREE.HemisphereLight(0xf4f0ff, 0x8c879c, 2.1));
     const c = new THREE.Vector3(...meta.center); c.y = Math.max(0, c.y - 8);
     for (const [k, l] of meta.lights.entries()) {
-      const d = new THREE.DirectionalLight(0xfff4e6, 2.2 * l.intensity);
+      const d = new THREE.DirectionalLight(0xfff4e6, 1.9 * l.intensity);
       d.target.position.copy(c); d.position.copy(c).addScaledVector(new THREE.Vector3(...l.dir), -60);
-      if (k === 0) sun = d; else world.add(d, d.target);
+      if (k === 0) sun = d; else stage.add(d, d.target);
     }
     if (!sun) { sun = new THREE.DirectionalLight(0xfff4e6, 2.2); sun.position.set(c.x - 30, 60, c.z + 30); sun.target.position.copy(c); }
   }
   if (sun) {
     const ext = (L && L.sun && L.sun.extent) || 45;
-    sun.castShadow = cfg.shadows !== false; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.radius = 4;
-    Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 160 });
-    world.add(sun, sun.target);
+    sun.castShadow = !!L && cfg.shadows !== false;   // (nothing to fall on, on an empty stage)
+     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.radius = 4;
+    Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: (L && L.sun && L.sun.far) || 160 });
+    stage.add(sun, sun.target); SUNS.push(sun);
   }
 }
 
@@ -186,20 +194,23 @@ function resize() {
   if (renderer.xr.isPresenting) return;
   renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
-addEventListener('resize', () => { resize(); invalidate(); }); resize();
+addEventListener('resize', () => { resize(); if (S && followMovie) setFollow(true); invalidate(); }); resize();
 
 // ---- loading -----------------------------------------------------------------
 const loader = new GLTFLoader();
 const text = name => fetch(name).then(r => { if (!r.ok) throw new Error(name + ': HTTP ' + r.status); return r.text(); });
 function b64bytes(b64) { const bin = atob(b64.trim()), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return buf; }
 
+// a set (or, without a model, an empty stage): { cfg, stage, near, floor, backdrop }
 async function loadSet(cfg, meta) {
-  addLights(cfg, meta);
-  if (cfg.sky) world.add(cfg.sky === 'night' ? makeNightSky(THREE) : makeSky(THREE));
-  $('where').textContent = cfg.where;
-  NEAR = cfg.near || {};
-  FLOOR = floorBounds(cfg, meta);
-  if (!cfg.model) { emptyStage(meta); return; }
+  const stage = new THREE.Group(); stage.visible = false; world.add(stage);
+  const set = { cfg, stage, near: cfg.near || {}, floor: floorBounds(cfg, meta),
+    // 3DMM's black background: nothing but the actors, lit by the set's own lights, in the dark
+    backdrop: new THREE.Color(cfg.model ? 0x12111a : 0x09080d),
+    fog: cfg.fog ? new THREE.Fog(cfg.fog.color, cfg.fog.near, cfg.fog.far) : null };
+  addLights(cfg, meta, stage);
+  if (cfg.sky) stage.add(cfg.sky === 'night' ? makeNightSky(THREE) : cfg.sky === 'dusk' ? makeDuskSky(THREE) : makeSky(THREE));
+  if (!cfg.model) return set;
   const g = await loader.parseAsync(b64bytes(await text(cfg.model)).buffer, '');
   g.scene.traverse(o => {
     if (!o.isMesh) return;
@@ -214,20 +225,18 @@ async function loadSet(cfg, meta) {
     o.castShadow = !glow && !/glass/.test(nm) && !/^(cabin|room|outside|rug)/.test(nm);
     o.receiveShadow = true;
   });
-  world.add(g.scene);
-  renderer.shadowMap.needsUpdate = true; invalidate();
-}
-
-// 3DMM's black background: nothing but the actors, lit by the set's own lights, in the dark.
-function emptyStage(meta) {
-  scene.background = new THREE.Color(0x09080d);
+  stage.add(g.scene);
+  return set;
 }
 
 // The scene (see export_scene.py): frames with their time and the movie's camera, and per
 // frame, per actor on stage, per body part: which model and material, and its world matrix.
 let S = null;   // { meta, models: [Object3D], mats: [Material], actors: [{ group, parts: [{ node, meshes: {} }] }], offs }
-async function loadScene() {
-  const [meta, glb, bin] = await Promise.all([text('scene.json').then(JSON.parse), text('scene.glb.txt'), text('scene.bin.txt')]);
+// A movie is several of these (MOVIE), one of them current (S); each also has t0, where it
+// starts in the movie (ms), and trans, how the movie gets into it. A single scene is a movie of one.
+let MOVIE = [], DURATION = 1, TRANS_MS = 4000;
+async function loadScene(dir = '', t0 = 0, trans = 'cut') {
+  const [meta, glb, bin] = await Promise.all([text(dir + 'scene.json').then(JSON.parse), text(dir + 'scene.glb.txt'), text(dir + 'scene.bin.txt')]);
   const g = await loader.parseAsync(b64bytes(glb).buffer, '');
   const models = [];
   for (let k = 0; k < meta.models; k++) {
@@ -249,8 +258,9 @@ async function loadScene() {
   // where each frame's records start
   const offs = []; let o = 0;
   for (const f of meta.frames) { offs.push(o); for (const a of f.actors) o += meta.actors[a].parts; }
+  const cast = new THREE.Group(); cast.visible = false; world.add(cast);
   const actors = meta.actors.map(a => {
-    const group = new THREE.Group(); group.visible = false; world.add(group);
+    const group = new THREE.Group(); group.visible = false; cast.add(group);
     const parts = [];
     for (let p = 0; p < a.parts; p++) {
       const node = new THREE.Group(); node.matrixAutoUpdate = false; group.add(node);
@@ -258,13 +268,26 @@ async function loadScene() {
     }
     return { group, parts };
   });
-  S = { meta, models, mats, ids, xf, offs, actors, frame: -1 };
-  CAMS = meta.cams;
-  $('name').textContent = meta.name;
-  $('tag').textContent = '3D Movie Maker · scene ' + meta.scene + ' · ' + meta.actors.map(a => a.name).join(', ');
-  document.title = meta.name + ' in 3D';
-  initTexts(meta);
-  measureShots(meta);
+  // what's behind the actors on 3DMM's plain backdrops, per camera: a color, or a picture all around
+  const backdrops = {};
+  for (const [c, b] of Object.entries(meta.backdrops || {})) {
+    if (b[0] === '#') backdrops[c] = { color: new THREE.Color(b) };
+    else { backdrops[c] = { color: new THREE.Color(0), dome: makePictureDome(THREE, b, meta.cams[c], invalidate) }; backdrops[c].dome.visible = false; cast.add(backdrops[c].dome); }
+  }
+  return { meta, backdrops, models, mats, ids, xf, offs, actors, cast, t0, trans, texts: initTexts(meta), shots: measureShots(meta), set: null, frame: -1 };
+}
+// make scene k the one on stage
+function enterScene(k) {
+  const s = MOVIE[k]; if (s === S) return;
+  if (S) { S.cast.visible = false; S.set.stage.visible = false; if (S.texts) S.texts.group.visible = false; }
+  S = s; CAMS = s.meta.cams; SHOT = s.shots; TEXTS = s.texts;
+  s.cast.visible = s.set.stage.visible = true; if (TEXTS) TEXTS.group.visible = true;
+  SET = s.set.cfg; NEAR = s.set.near; FLOOR = s.set.floor; scene.background = s.set.backdrop; scene.fog = s.set.fog;
+  s.frame = -1; VR.lastFrame = VR.monitorFrame = -1; VR.atCam = -1;
+  $('where').textContent = SET.where;
+  const seen = [...new Set(s.meta.actors.map(a => a.name))];
+  $('tag').textContent = '3D Movie Maker · scene ' + s.meta.scene + (MOVIE.length > 1 ? ' of ' + MOVIE.length : seen.length ? ' · ' + seen.join(', ') : '');
+  renderer.shadowMap.needsUpdate = true; invalidate();
 }
 
 // ---- 2-D text ---------------------------------------------------------------------
@@ -276,12 +299,13 @@ async function loadScene() {
 const TEXT_DIST = 6;          // in front of the camera, in 3DMM units (about 60 cm)
 let TEXTS = null;
 function initTexts(meta) {
-  if (!meta.texts || !meta.texts.length) return;
+  if (!meta.texts || !meta.texts.length) return null;
   const loader = new THREE.TextureLoader();
-  TEXTS = { tex: meta.texts.map(url => { const t = loader.load(url, invalidate); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }),
+  const TEXTS = { tex: meta.texts.map(url => { const t = loader.load(url, invalidate); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }),
             group: new THREE.Group(), cards: [] };
-  TEXTS.group.matrixAutoUpdate = false;
+  TEXTS.group.matrixAutoUpdate = false; TEXTS.group.visible = false;
   world.add(TEXTS.group);
+  return TEXTS;
 }
 function textCard(k) {
   let c = TEXTS.cards[k];
@@ -339,6 +363,8 @@ function showFrame(i) {
     }
   }
   showTexts(f);
+  const bd = S.backdrops[f.cam];
+  if (bd) { scene.background = bd.color; for (const b of Object.values(S.backdrops)) if (b.dome) b.dome.visible = b === bd; }
   renderer.shadowMap.needsUpdate = true; invalidate();
   if (followMovie && !renderer.xr.isPresenting && f.cam >= 0 && f.cam < CAMS.length) setCam(f.cam);
 }
@@ -348,42 +374,121 @@ function frameAt(ms) {   // the last frame that starts at or before ms
   return lo;
 }
 
+// ---- the movie's transitions -----------------------------------------------------------
+// 3DMM changes the picture pixel by pixel, in random order: to black (or white) and out of it
+// again, or straight from one scene to the next. The capture holds a scene's first frame while
+// it comes in, so that's when it plays: the first TRANS_MS of a scene. Seen over whatever view
+// you have; in VR it's a plain fade (speckles in a headset are no fun).
+const TRANS_DOT = 612 / 2;    // dots up the height of the picture
+const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, transparent: true,
+  uniforms: { gone: { value: 0 }, fill: { value: new THREE.Color(0) }, prev: { value: null }, dots: { value: new THREE.Vector2(544, 306) } },
+  defines: { PICTURE: 0 },
+  vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: `varying vec2 v; uniform float gone; uniform vec3 fill; uniform sampler2D prev; uniform vec2 dots;
+    float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    void main() {
+      if (h(floor(v * dots)) < gone) discard;      // the new picture has come through here
+      if (PICTURE == 1) { gl_FragColor = vec4(texture2D(prev, v).rgb, 1.0); } else gl_FragColor = vec4(fill, 1.0);
+    }` }));
+veil.frustumCulled = false;
+const veilScene = new THREE.Scene(); veilScene.add(veil);
+const veilCam = new THREE.Camera();
+let prevTex = null;                               // the last scene's last picture, copied off the screen
+let prevShown = -1;                               // the scene whose last picture is in prevTex
+// which scene is on at ms, and how far into its transition: { k, i, gone, fill, prev }
+function stageAt(ms) {
+  let k = 0; while (k + 1 < MOVIE.length && MOVIE[k + 1].t0 <= ms) k++;
+  const s = MOVIE[k], t = ms - s.t0, p = t / TRANS_MS;
+  if (k === 0 || s.trans === 'cut' || p >= 1) return { k, ms: t };
+  if (s.trans === 'dissolve') return { k, ms: t, gone: p, prev: k - 1 };
+  const fill = s.trans === 'white' ? 1 : 0;
+  // out of the last scene (the fill comes in), then into this one (the fill goes)
+  return p < 0.5 ? { k: k - 1, ms: Infinity, gone: 1 - 2 * p, fill } : { k, ms: t, gone: 2 * p - 1, fill };
+}
+let veilNow = null;
+function setVeil(st) {
+  const key = st.gone === undefined ? null : st.k + ':' + st.gone.toFixed(3);
+  if (key !== (veilNow && veilNow.key)) { veilNow = key && { ...st, key }; invalidate(); }
+}
+function drawPicture() {
+  if (veilNow && veilNow.prev !== undefined && prevShown !== veilNow.prev) snapPrevious(veilNow.prev);
+  renderer.render(scene, camera);
+  if (!veilNow) return;
+  const u = veil.material.uniforms, pic = veilNow.prev !== undefined;
+  u.gone.value = veilNow.gone;
+  u.dots.value.set(Math.round(TRANS_DOT * camera.aspect), TRANS_DOT);
+  if (veil.material.defines.PICTURE !== (pic ? 1 : 0)) { veil.material.defines.PICTURE = pic ? 1 : 0; veil.material.needsUpdate = true; }
+  if (pic) u.prev.value = prevTex; else u.fill.value.setScalar(veilNow.fill);
+  renderer.autoClear = false; renderer.render(veilScene, veilCam); renderer.autoClear = true;
+}
+// the last picture of scene k, from the movie's camera, for a dissolve
+function snapPrevious(k) {
+  const back = MOVIE.indexOf(S), frameBack = S.frame;
+  const keep = { p: camera.position.clone(), yaw, pitch, roll, fov: camera.fov, near: camera.near, follow: followMovie };
+  const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); 
+  if (!prevTex || prevTex.image.width !== sz.x || prevTex.image.height !== sz.y) { if (prevTex) prevTex.dispose(); prevTex = new THREE.FramebufferTexture(sz.x, sz.y); }
+  followMovie = true; enterScene(k); showFrame(S.meta.frames.length - 1);
+  camera.rotation.set(pitch, yaw, roll); camera.updateMatrixWorld();
+  renderer.render(scene, camera); renderer.copyFramebufferToTexture(new THREE.Vector2(0, 0), prevTex);
+  enterScene(back); followMovie = false; showFrame(frameBack); followMovie = keep.follow;
+  camera.position.copy(keep.p); yaw = keep.yaw; pitch = keep.pitch; roll = keep.roll; camera.fov = keep.fov; camera.near = keep.near; camera.updateProjectionMatrix();
+  camera.rotation.set(pitch, yaw, roll);
+  prevShown = k;
+}
+
 const audio = new Audio(); audio.preload = 'auto';
 let playing = false, clock0 = 0, pos0 = 0, loop = true;
 function now() { return audio.src && !audio.paused ? audio.currentTime * 1000 : playing ? pos0 + performance.now() - clock0 : pos0; }
 function setPlaying(on) {
   if (!S) return;
   const t = now();
-  playing = on; pos0 = t >= S.meta.duration ? 0 : t; clock0 = performance.now();
+  playing = on; pos0 = t >= DURATION - 20 ? 0 : t; clock0 = performance.now();
   if (audio.src) { if (on) { audio.currentTime = pos0 / 1000; audio.play().catch(() => {}); } else audio.pause(); }
   $('play').textContent = on ? '❚❚' : '▶'; $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
 }
 function seek(ms) {
-  pos0 = Math.max(0, Math.min(S.meta.duration, ms)); clock0 = performance.now();
+  pos0 = Math.max(0, Math.min(DURATION, ms)); clock0 = performance.now(); prevShown = -1;
   if (audio.src) audio.currentTime = pos0 / 1000;
 }
 function fmt(ms) { const s = ms / 1000; return Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0'); }
 $('play').addEventListener('click', () => setPlaying(!playing));
-$('scrub').addEventListener('input', () => { seek($('scrub').value / 1000 * S.meta.duration); });
+$('scrub').addEventListener('input', () => { seek($('scrub').value / 1000 * DURATION); });
+// to the start of the scene before or after (its first full picture, past the transition)
+function stepScene(d) {
+  const ms = now() + 1; let k = 0; while (k + 1 < MOVIE.length && MOVIE[k + 1].t0 <= ms) k++;
+  const start = j => MOVIE[j].t0 + (j > 0 && MOVIE[j].trans !== 'cut' ? TRANS_MS : 0);
+  if (d < 0 && ms - start(k) > 2000) d = 0;       // partway in: back to this scene's own start first
+  seek(start(Math.max(0, Math.min(MOVIE.length - 1, k + d))));
+}
+$('prev').addEventListener('click', () => stepScene(-1));
+$('next').addEventListener('click', () => stepScene(1));
 $('loop').addEventListener('click', () => { loop = !loop; $('loop').setAttribute('aria-pressed', String(loop)); });
 audio.addEventListener('ended', () => { if (loop) { seek(0); audio.play().catch(() => {}); } else setPlaying(false); });
 
 // ---- the camera: the movie's, or yours ------------------------------------------
 let followMovie = true, yaw = 0, pitch = 0, roll = 0;
+// a window narrower than the movie's 16:9 (a phone held upright) sees more above and below,
+// rather than losing the sides of the picture
+function framed(fov) {
+  const wide = 16 / 9; if (camera.aspect >= wide) return fov;
+  return Math.min(100, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * wide / camera.aspect) * 180 / Math.PI);
+}
 function setCam(i) {
   const c = CAMS[i], r = c.rot;
   const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...r[0]), new THREE.Vector3(...r[1]), new THREE.Vector3(...r[2]));
   const e = new THREE.Euler().setFromRotationMatrix(m, 'YXZ');
   camera.position.set(...c.pos); yaw = e.y; pitch = e.x; roll = e.z;
-  camera.fov = c.fov; camera.near = NEAR[i] || 0.05; camera.updateProjectionMatrix();
+  camera.fov = framed(c.fov); camera.near = NEAR[i] || NEAR.movie || 0.05; camera.updateProjectionMatrix();
   invalidate();
 }
 window.__setCam = i => { setFollow(false); setCam(i); };   // for the review scripts (compare_scene.js)
+window.__seek = ms => seek(ms);
 window.__look = (p, t, fov) => {                            // stand at p, look at t
   setFollow(false); camera.position.set(...p);
   const d = new THREE.Vector3(t[0] - p[0], t[1] - p[1], t[2] - p[2]).normalize();
   yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y); roll = 0;
-  camera.fov = fov || 60; camera.near = 0.05; camera.updateProjectionMatrix();
+  camera.fov = fov || 60; camera.near = NEAR.walk || 0.05; camera.updateProjectionMatrix();
   invalidate();
 };
 function setFollow(on) {
@@ -396,12 +501,14 @@ $('view-free').addEventListener('click', () => setFollow(false));
 function leaveMovieCam() {
   if (!followMovie) return;
   setFollow(false);
-  if (camera.near !== 0.05) { camera.near = 0.05; camera.updateProjectionMatrix(); }
+  const near = NEAR.walk || 0.05;
+  if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
 }
 const keys = new Set();
 addEventListener('keydown', e => {
   if (/^(INPUT|SELECT|BUTTON)$/.test(e.target.tagName) && e.code === 'Space') return;
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); return; }
+  if (MOVIE.length > 1 && (e.code === 'BracketLeft' || e.code === 'BracketRight')) { stepScene(e.code === 'BracketLeft' ? -1 : 1); return; }
   if (e.code === 'KeyC') { setFollow(!followMovie); return; }
   keys.add(e.code);
 });
@@ -463,11 +570,12 @@ function scaleLights(k) {
   world.traverse(o => {
     if (o.isPointLight) { o.distance *= k; o.intensity *= Math.pow(k, o.decay); }
   });
-  if (sun && sun.shadow) {
+  for (const sun of SUNS) {
     const c = sun.shadow.camera;
     c.left *= k; c.right *= k; c.top *= k; c.bottom *= k; c.near *= k; c.far *= k; c.updateProjectionMatrix();
     sun.shadow.bias *= k;
   }
+  for (const f of new Set(MOVIE.map(s => s.set.fog))) if (f) { f.near *= k; f.far *= k; }
   renderer.shadowMap.needsUpdate = true;
 }
 function blink(action, ms = BLINK, why = '') { VR.blink = { t0: performance.now(), half: ms / 2, action, done: false }; VR.why = why; }
@@ -508,7 +616,7 @@ function goToCam(i) { const p = camSpot(i); placeHead(p.x, p.z, p.yaw); VR.atCam
 // how long each frame's shot lasts (from the shot's first frame to the next cut)
 let SHOT = [];
 function measureShots(meta) {
-  const fr = meta.frames; SHOT = new Array(fr.length);
+  const fr = meta.frames, SHOT = new Array(fr.length);
   let start = 0;
   for (let i = 1; i <= fr.length; i++) {
     if (i === fr.length || fr[i].cam !== fr[start].cam) {
@@ -517,10 +625,11 @@ function measureShots(meta) {
       start = i;
     }
   }
+  return SHOT;
 }
 
 // the director's monitor: the movie's camera, drawn into a little screen on your left hand
-const dirCam = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 400); dirCam.rotation.order = 'YXZ';
+const dirCam = new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 3000); dirCam.rotation.order = 'YXZ';
 world.add(dirCam);
 const monitorRT = new THREE.WebGLRenderTarget(512, 288); monitorRT.texture.colorSpace = THREE.SRGBColorSpace;
 const monitor = new THREE.Group();
@@ -693,7 +802,7 @@ function renderMonitor() {
     const c = CAMS[f.cam], r = c.rot;
     dirCam.position.set(...c.pos);
     dirCam.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...r[0]), new THREE.Vector3(...r[1]), new THREE.Vector3(...r[2])));
-    dirCam.fov = c.fov; dirCam.near = NEAR[f.cam] || 0.05; dirCam.updateProjectionMatrix();
+    dirCam.fov = c.fov; dirCam.near = NEAR[f.cam] || NEAR.movie || 0.05; dirCam.updateProjectionMatrix();
   }
   const hide = [monitor, arcLine, marker, fadeMesh, sign].map(o => [o, o.visible]);
   hide.forEach(([o]) => { o.visible = false; });
@@ -711,6 +820,11 @@ function vrFrame(dt) {
   stepBlink(t);
   if (sign.visible && t > signUntil) sign.visible = false;
   renderMonitor();
+  if (!VR.blink) {       // the movie's transitions, as plain fades
+    const p = veilNow ? veilNow.prev !== undefined ? 1 - Math.abs(2 * veilNow.gone - 1) : 1 - veilNow.gone : 0;
+    fadeMesh.material.color.setScalar(veilNow && veilNow.fill || 0);
+    fadeMesh.material.opacity = p; fadeMesh.visible = p > 0;
+  } else fadeMesh.material.color.setScalar(0);
   renderer.render(scene, camera);
 }
 
@@ -721,11 +835,13 @@ function frame(t) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t;
   if (S) {
     let ms = now();
-    if (playing && !audio.src && ms >= S.meta.duration) { if (loop) { seek(0); ms = 0; } else { setPlaying(false); ms = S.meta.duration; } }
-    showFrame(frameAt(Math.min(ms, S.meta.duration - 1)));
-    const v = Math.round(ms / S.meta.duration * 1000);
+    if (playing && !audio.src && ms >= DURATION) { if (loop) { seek(0); ms = 0; } else { setPlaying(false); ms = DURATION; } }
+    const st = stageAt(Math.min(ms, DURATION - 1)), was = S;
+    enterScene(st.k); showFrame(frameAt(Math.min(st.ms, S.meta.duration - 1))); setVeil(st);
+    if (S !== was && was) { if (renderer.xr.isPresenting) enterInVR(was); else if (!followMovie) enterOnFoot(was); }
+    const v = Math.round(ms / DURATION * 1000);
     if (v !== lastScrub && document.activeElement !== $('scrub')) { $('scrub').value = v; lastScrub = v; }
-    const tt = fmt(Math.min(ms, S.meta.duration)) + ' / ' + fmt(S.meta.duration);
+    const tt = fmt(Math.min(ms, DURATION)) + ' / ' + fmt(DURATION);
     if (tt !== lastTime) { $('time').textContent = tt; lastTime = tt; }
   }
   if (renderer.xr.isPresenting) { vrFrame(dt); return; }
@@ -745,16 +861,62 @@ function frame(t) {
   if (!dirty) return;
   dirty = false;
   camera.rotation.set(pitch, yaw, roll);
-  renderer.render(scene, camera);
+  drawPicture();
   window.__renders = (window.__renders || 0) + 1;   // for tests: an idle page should stop drawing
 }
 
 // ---- start ------------------------------------------------------------------------------
 let SET = {};
-Promise.all([text('set.json').then(JSON.parse).catch(() => ({ where: 'on an empty stage' })), loadScene()])
-.then(([cfg]) => { SET = cfg; setCam(S.meta.frames[0].cam >= 0 ? S.meta.frames[0].cam : 0); return Promise.all([loadSet(cfg, S.meta), text('scene.mp3.txt').then(b64 => {
-  audio.src = URL.createObjectURL(new Blob([b64bytes(b64)], { type: 'audio/mpeg' }));
-}).catch(() => {})]); }).then(() => {
+// Walking around when the scene changes: sets don't share a floor plan, so start the new one
+// from its movie camera, free to walk on from there (the same set again leaves you be).
+function enterOnFoot(was) {
+  if (was && was.set === S.set) return;
+  const c = S.meta.frames[S.frame].cam; if (c >= 0 && c < CAMS.length) setCam(c);
+  camera.near = NEAR.walk || 0.05; camera.updateProjectionMatrix();
+}
+// In VR, the same: a new set puts you where it says to start.
+function enterInVR(was) {
+  if (was && was.set === S.set) return;
+  if (SET.vr) placeHead(SET.vr.pos[0], SET.vr.pos[2], SET.vr.yaw || 0);
+  else goToCam(Math.max(0, S.meta.frames[S.frame].cam));
+}
+async function loadMovie() {
+  const mv = await text('movie.json').then(JSON.parse).catch(() => null);
+  const list = mv ? mv.scenes.map(s => ({ ...s, dir: s.dir + '/' })) : [{ dir: '', t0: 0, trans: 'cut', set: 'set.json' }];
+  if (mv && mv.trans_ms) TRANS_MS = mv.trans_ms;
+  let got = 0; const sets = {};
+  const say = () => { if (mv) loadingEl.textContent = `Loading the movie… ${got} of ${list.length} scenes`; };
+  say();
+  MOVIE = await Promise.all(list.map(async l => {
+    const s = await loadScene(l.dir, l.t0, l.trans);
+    if (l.set) {       // scenes in the same set share it
+      if (!sets[l.set]) sets[l.set] = text(l.set).then(JSON.parse).catch(() => ({ where: 'on an empty stage' })).then(cfg => loadSet(cfg, s.meta));
+      s.set = await sets[l.set];
+    } else s.set = await loadSet({ where: 'on an empty stage' }, s.meta);
+    // 3DMM lights palette-colored things (3-D text, blocks) to about the middle of their ramp; the
+    // empty stage's lights are bright enough for textured actors, so these want toning down in them
+    if (!s.set.cfg.model) for (const m of s.mats) if (!m.map) m.color.multiplyScalar(0.5);
+    got++; say();
+    return s;
+  }));
+  const last = MOVIE[MOVIE.length - 1];
+  DURATION = mv ? mv.duration : last.meta.duration;
+  const name = mv ? mv.name : last.meta.name;
+  $('name').textContent = name; document.title = name + (mv ? ', in 3D' : ' in 3D');
+  if (mv) {
+    $('start-btn').textContent = '▶ Play the movie';
+    $('prev').hidden = $('next').hidden = false;
+    for (const s of MOVIE.slice(1)) { const i = document.createElement('i'); i.style.left = s.t0 / DURATION * 100 + '%'; $('ticks').append(i); }
+  }
+  // build every scene's shaders now, so a cut doesn't stall on them
+  for (let k = 0; k < MOVIE.length; k++) { enterScene(k); showFrame(0); renderer.compile(scene, camera); }
+  await text(mv ? 'movie.mp3.txt' : 'scene.mp3.txt').then(b64 => {
+    audio.src = URL.createObjectURL(new Blob([b64bytes(b64)], { type: 'audio/mpeg' }));
+  }).catch(() => {});
+  enterScene(0);
+}
+loadMovie()
+.then(() => {
   loadingEl.hidden = true;
   showFrame(0);
   $('start').hidden = false; $('start-btn').focus();

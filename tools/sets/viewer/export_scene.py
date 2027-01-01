@@ -19,7 +19,8 @@ the scene's number as 3DMM counts it, from 1. Writes into <out dir>:
 
 2-D text boxes come as 3DMM drew them: each different picture once (scene.json
 "texts", PNG data URLs), and per frame which are showing and where, in pixels of
-the movie's view ("view").
+the movie's view ("view"). On 3DMM's black background, "backdrops" holds what's behind
+the actors for each camera used: a color, or a picture (its sky, its stars).
 
 Everything is read from what 3DMM itself drew, so stock actors, add-on actors
 and 3D text all come out the same way. Materials are looked up by chunk number
@@ -102,6 +103,14 @@ def text_png(im):
     return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
 
 
+def backdrop(rgb):
+    """a plain backdrop as a color (#rrggbb), or as a JPEG data URL if there's a picture on it"""
+    from PIL import Image
+    if rgb.std(axis=(0, 1)).max() < 1: return '#%02x%02x%02x' % tuple(int(v) for v in np.median(rgb, axis=(0, 1)))
+    buf = io.BytesIO(); Image.fromarray(rgb).save(buf, 'JPEG', quality=88)
+    return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+
 class Content(Template):
     """material lookups in one content file (Template's, without a template)"""
     def __init__(s, path):
@@ -110,7 +119,8 @@ class Content(Template):
 
 
 def export(poses, scene_no, out, video=None, name=None):
-    models, mats, frames, images = read_poses(poses)
+    # (a capture read already, by export_movie.py, or a file to read)
+    models, mats, frames, images = read_poses(poses) if isinstance(poses, str) else poses
     iscen = scene_no - 1
     sel = [f for f in frames if f['scene'] == iscen]
     if not sel: raise SystemExit('no frames in scene %d (the capture has scenes %s)' % (scene_no, sorted({f['scene'] for f in frames})))
@@ -199,6 +209,8 @@ def export(poses, scene_no, out, video=None, name=None):
                 bkgd_name=sets.c.name('BKGD', bk), cams=cams, lights=lights, center=center,
                 actors=actors, mats=matinfo, models=len(mused), frames=fmeta,
                 ids_bytes=len(ids) * 2, xf_offset=len(blob) - len(xf) * 4)
+    if bk == 11:             # 3DMM's plain backdrops: black, white, a sky, stars (one per camera)
+        meta['backdrops'] = {str(c): backdrop(sets.views(bk)[c]['rgb']) for c in sorted({f['cam'] for f in sel})}
     if tused_img:
         meta['view'] = view
         meta['texts'] = [text_png(images[i]) for i in sorted(tused_img, key=tused_img.get)]

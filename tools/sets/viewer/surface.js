@@ -2,7 +2,7 @@
 // rides in its vertex color alpha (32 * kind + 16, or + 8 for a pattern turned a
 // quarter turn on the face): 0 plain, 1 fabric, 2 carpet, 3 wood, 4 metal,
 // 5 hammered metal, 6 flagstone, 7 striped damask wallpaper (turned: plain
-// horizontal stripes, for below a dado).
+// horizontal stripes, for below a dado). Turned plain is open ground, turned carpet is thatch.
 // Patterns are triplanar in object space (every seat copy matches) and fade
 // out where they'd be smaller than a pixel.
 export function addSurfaceTexture(material) {
@@ -24,11 +24,17 @@ float sh_aa(vec2 p, float freq) { return clamp(1.0 - length(fwidth(p)) * freq * 
 float sh_turn = 0.0;
 float sh_surf(vec2 p, float across, float along, float kind) {
   if (sh_turn > 0.5) { p = p.yx; float a_ = across; across = along; along = a_; }
+  if (kind < 0.5 && sh_turn > 0.5)     // open ground: patches at every size, from a stride to a hillside
+    return 1.0 + 0.55 * (sh_fbm(p * 0.045) - 0.5) + 0.6 * (sh_fbm(p * 0.23 + 5.0) - 0.5) + 0.4 * (sh_fbm(p * vec2(1.1, 1.6)) - 0.5) * sh_aa(p, 1.5)
+               + 0.25 * (sh_noise(p * 6.0) - 0.5) * sh_aa(p, 6.0);
   if (kind < 0.5) return 1.0 + 0.21 * (sh_fbm(p * 0.8) - 0.5) + 0.13 * (sh_noise(p * 10.0) - 0.5) * sh_aa(p, 10.0);
   if (kind < 1.5) {
     float w = sin(p.x * 26.0) * sin(p.y * 26.0);
     return 1.0 + 0.31 * w * sh_aa(p, 26.0) + 0.25 * (sh_fbm(p * 2.5) - 0.5);
   }
+  if (kind > 1.5 && kind < 2.5 && sh_turn > 0.5)   // thatch: long straws running down the slope
+    return 1.0 + 0.5 * (sh_noise(vec2(p.y * 1.5, p.x * 0.25)) - 0.5) * sh_aa(p, 1.5) + 0.6 * (sh_noise(vec2(p.y * 3.7, p.x * 0.45) + 9.0) - 0.5) * sh_aa(p, 3.7) + 0.45 * (sh_noise(vec2(p.y * 7.5, p.x * 0.9) + 3.0) - 0.5) * sh_aa(p, 7.5)
+               + 0.35 * (sh_fbm(p * 0.35) - 0.5);
   if (kind < 2.5) return 1.0 + 0.42 * (sh_noise(p * 3.2) - 0.5) * sh_aa(p, 3.2) + 0.34 * (sh_fbm(p * 0.55) - 0.5);
   if (kind < 3.5) {
     // fine grain lines that wander and change their spacing, broad lighter and darker
@@ -122,7 +128,7 @@ float sh_surf(vec2 p, float across, float along, float kind) {
   diffuseColor.a = 1.0;
 }`);
   };
-  material.customProgramCacheKey = () => 'surface-texture-v11';
+  material.customProgramCacheKey = () => 'surface-texture-v12';
   return material;
 }
 
@@ -202,4 +208,52 @@ export function makeSkyMaterial(THREE) {
         gl_FragColor = vec4(col, 1.0);
       }`
   });
+}
+
+// The jungle's evening: deep blue, lighter toward the horizon, with streaks of soft grey-white cloud.
+export function makeDuskSky(THREE) {
+  const m = makeNightSkyMaterial(THREE); m.side = THREE.BackSide; m.depthWrite = false;
+  const head = m.fragmentShader.slice(0, m.fragmentShader.indexOf('void main()'));
+  m.fragmentShader = head + `void main() {
+        vec3 d = normalize(vWorld - cameraPosition);
+        // the 1995 sky: about (62, 78, 140) everywhere, clouds about (120, 130, 165)
+        vec3 col = mix(vec3(0.29, 0.36, 0.60), vec3(0.20, 0.26, 0.50), smoothstep(0.0, 0.5, d.y));
+        vec2 q = d.xz / (0.25 + max(d.y, 0.0));
+        float c = fbm(vec3(q * 1.3, 2.0) + 5.0) * 0.75 + fbm(vec3(q * vec2(4.0, 5.0), 7.0)) * 0.4;
+        col = mix(col, vec3(0.50, 0.54, 0.68), smoothstep(0.5, 0.78, c) * 0.8);
+        gl_FragColor = vec4(col, 1.0);
+      }`;
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), m);
+  sky.renderOrder = -1; sky.frustumCulled = false;
+  sky.onBeforeRender = (r, s, cam) => { const e = cam.matrixWorld.elements; sky.matrixWorld.setPosition(e[12], e[13], e[14]); };
+  return sky;
+}
+
+// A backdrop's picture (3DMM's blue sky, its stars) all the way around: seen from the movie's
+// camera it fills the view as in 3DMM, and beyond the picture's edges it carries on mirrored.
+export function makePictureDome(THREE, url, cam, loaded) {
+  const tex = new THREE.TextureLoader().load(url, loaded);
+  tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping;       // (written straight to the screen: no color conversion)
+  const r = cam.rot, v = cam.fov * Math.PI / 180, h = 2 * Math.atan(Math.tan(v / 2) * 16 / 9);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, toneMapped: false,
+    uniforms: { map: { value: tex }, toCam: { value: new THREE.Matrix3().set(...r[0], ...r[1], ...r[2]) }, span: { value: new THREE.Vector2(h, v) } },
+    vertexShader: `varying vec3 vWorld;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `varying vec3 vWorld; uniform sampler2D map; uniform mat3 toCam; uniform vec2 span;
+      void main() {
+        vec3 d = toCam * normalize(vWorld - cameraPosition);
+        // turning a full circle has to come back to the same place: a whole, even number of pictures around
+        float n = 2.0 * floor(6.2831853 / span.x / 2.0 + 0.5);
+        float a = atan(d.x, -d.z), b = atan(d.y, length(d.xz));
+        vec2 flat_ = vec2(d.x / -d.z / tan(span.x * 0.5), d.y / -d.z / tan(span.y * 0.5));   // as the camera sees it
+        vec2 round_ = vec2(a * n / 3.14159265, b / span.y * 2.0);
+        float inside = d.z < 0.0 ? 1.0 - smoothstep(1.0, 1.5, max(abs(flat_.x), abs(flat_.y))) : 0.0;
+        gl_FragColor = vec4(mix(texture2D(map, round_ * 0.5 + 0.5).rgb, texture2D(map, flat_ * 0.5 + 0.5).rgb, inside), 1.0);
+      }`
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), m);
+  dome.renderOrder = -1; dome.frustumCulled = false;
+  dome.onBeforeRender = (rr, s, cm) => { const e = cm.matrixWorld.elements; dome.matrixWorld.setPosition(e[12], e[13], e[14]); };
+  return dome;
 }

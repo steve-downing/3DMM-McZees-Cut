@@ -170,7 +170,9 @@ def part_mesh(V, UV, F, sm, m, cache=None, M=np.eye(4)):
         else:
             ramp = m['ramp'] if m else np.array([[200, 200, 200]])
             col = ramp[min(len(ramp) - 1, int(len(ramp) * 0.72))]     # a lit shade from the palette ramp
-            cache[key] = trimesh.visual.material.PBRMaterial(baseColorFactor=list(col / 255.0) + [1.0], roughnessFactor=0.85, metallicFactor=0.0)
+            c = col / 255.0                                          # glTF wants it linear
+            c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+            cache[key] = trimesh.visual.material.PBRMaterial(baseColorFactor=list(c) + [1.0], roughnessFactor=0.85, metallicFactor=0.0)
     if m and 'image' in m:
         uv = np.c_[UV, np.ones(len(UV))] @ m['uvxf'] if 'uvxf' in m else UV
         uvc = uv[F].reshape(-1, 2); uvc = np.c_[uvc[:, 0], 1 - uvc[:, 1]]

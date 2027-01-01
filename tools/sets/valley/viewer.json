@@ -1,0 +1,62 @@
+{
+  "where": "in the rebuilt jungle village",
+  "sky": "dusk",
+  "near": {
+    "movie": 1.0,
+    "walk": 0.2
+  },
+  "fog": {
+    "color": "#39435c",
+    "near": 110,
+    "far": 1250
+  },
+  "vr": {
+    "pos": [
+      15.6,
+      0,
+      5.6
+    ],
+    "yaw": 0.0
+  },
+  "lights": {
+    "hemi": [
+      "#b4c0e0",
+      "#544c3c",
+      1.15
+    ],
+    "sun": {
+      "pos": [
+        6.0,
+        135.0,
+        121.0
+      ],
+      "target": [
+        165,
+        0,
+        -95
+      ],
+      "color": "#ffe2b0",
+      "intensity": 2.0,
+      "extent": 190,
+      "far": 620
+    },
+    "lamps": []
+  },
+  "floor": [
+    62,
+    -330,
+    330,
+    130
+  ],
+  "actor": {
+    "x": 165.0,
+    "z": 0.0,
+    "yaw": 0.0
+  },
+  "explorer": {
+    "name": "the village",
+    "title": "Jungle village, in 3D",
+    "tag": "3D Movie Maker · AD-Landscape background",
+    "blurb": "Rebuilt from measurements off the 26 camera angles and their depth buffers: the longhouse with its painted gable, the round huts, the tusk gate, the thatched tables and the bamboo. The cantina and the ruins on either side are simpler stand-ins. Actors are 3DMM's own, untouched."
+  }
+}
